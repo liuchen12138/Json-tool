@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSON Diff & Sort Tool</title>
+    <style>
+        :root {
+            /* Modern Dark Theme Palette - Slate/Zinc inspired */
+            --bg-app: #0f172a;
+            /* Deep Slate */
+            --bg-panel: #1e293b;
+            /* Lighter Slate */
+            --bg-input: #020617;
+            /* Very Dark Slate */
+
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+
+            /* Accents */
+            --accent-primary: #6366f1;
+            /* Indigo-500 */
+            --accent-hover: #4f46e5;
+            /* Indigo-600 */
+            --accent-glow: rgba(99, 102, 241, 0.15);
+
+            --border-color: #334155;
+            --border-focus: #6366f1;
+
+            /* Status Colors */
+            --success-bg: rgba(16, 185, 129, 0.1);
+            --success-text: #34d399;
+            --danger-bg: rgba(244, 63, 94, 0.1);
+            --danger-text: #fb7185;
+
+            /* Diff Colors - Softer & Modern */
+            --diff-add-bg: rgba(16, 185, 129, 0.15);
+            --diff-add-text: #6ee7b7;
+            --diff-remove-bg: rgba(244, 63, 94, 0.15);
+            --diff-remove-text: #fda4af;
+            --diff-empty-pattern: rgba(255, 255, 255, 0.03);
+
+            /* Fonts */
+            --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+
+            /* Shadows */
+            --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+            --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--bg-app);
+            color: var(--text-primary);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            line-height: 1.5;
+        }
+
+        .app-container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            max-width: 1920px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        /* Header */
+        header {
+            padding: 1rem 2rem;
+            background-color: var(--bg-panel);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: var(--shadow-sm);
+        }
+
+        /* Toolbar & Buttons */
+
+        .btn {
+            padding: 0.5rem 1.25rem;
+            border-radius: 0.5rem;
+            border: 1px solid transparent;
+            font-size: 0.875rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-family: var(--font-sans);
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        .btn.primary {
+            background-color: var(--accent-primary);
+            color: white;
+            box-shadow: 0 0 0 1px var(--accent-primary), 0 1px 2px 0 rgba(0, 0, 0, 0.2);
+        }
+
+        .btn.primary:hover {
+            background-color: var(--accent-hover);
+            box-shadow: 0 0 0 1px var(--accent-hover), 0 4px 6px -1px rgba(99, 102, 241, 0.3);
+        }
+
+        .btn.secondary {
+            background-color: transparent;
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+        }
+
+        .btn.secondary:hover {
+            border-color: var(--text-muted);
+            color: var(--text-primary);
+            background-color: rgba(255, 255, 255, 0.03);
+        }
+
+        .btn.danger {
+            background-color: transparent;
+            color: var(--danger-text);
+            border: 1px solid transparent;
+        }
+
+        .btn.danger:hover {
+            background-color: var(--danger-bg);
+            border-color: rgba(244, 63, 94, 0.2);
+        }
+
+        /* Editor Area */
+        .editor-container {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+            padding: 1rem;
+            gap: 1rem;
+            background-color: var(--bg-app);
+        }
+
+        .pane {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            border-radius: 0.75rem;
+            overflow: hidden;
+            box-shadow: var(--shadow-md);
+            transition: border-color 0.2s;
+        }
+
+        .pane:focus-within {
+            border-color: var(--border-focus);
+            box-shadow: 0 0 0 2px var(--accent-glow);
+        }
+
+        .pane-header {
+            padding: 0.75rem 1rem;
+            background-color: rgba(0, 0, 0, 0.2);
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-badge {
+            font-size: 0.75rem;
+            padding: 0.125rem 0.5rem;
+            border-radius: 9999px;
+            background-color: rgba(255, 255, 255, 0.05);
+            color: var(--text-secondary);
+        }
+
+        .input-wrapper {
+            flex: 1;
+            position: relative;
+            display: flex;
+            overflow: hidden;
+            background-color: var(--bg-input);
+        }
+
+        textarea {
+            flex: 1;
+            width: 100%;
+            height: 100%;
+            background-color: transparent;
+            color: var(--text-primary);
+            border: none;
+            padding: 1rem;
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.6;
+            resize: none;
+            outline: none;
+        }
+
+        textarea::placeholder {
+            color: rgba(148, 163, 184, 0.4);
+        }
+
+        /* Diff View */
+        .diff-view {
+            flex: 1;
+            width: 100%;
+            height: 100%;
+            overflow-y: auto;
+            background-color: var(--bg-input);
+            font-family: var(--font-mono);
+            font-size: 13px;
+            line-height: 1.6;
+            padding: 0.5rem 0;
+            white-space: pre;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .diff-line {
+            display: flex;
+            width: 100%;
+            min-height: 1.6em;
+            position: relative;
+        }
+
+        .diff-line:hover {
+            background-color: rgba(255, 255, 255, 0.02);
+        }
+
+        .line-number {
+            width: 3.5rem;
+            text-align: right;
+            padding-right: 1.25rem;
+            color: var(--text-muted);
+            user-select: none;
+            opacity: 0.4;
+            flex-shrink: 0;
+            font-size: 12px;
+            border-right: 1px solid rgba(255, 255, 255, 0.05);
+            margin-right: 0.5rem;
+        }
+
+        .line-content {
+            flex: 1;
+            padding-right: 1rem;
+            white-space: pre-wrap;
+            word-break: break-all;
+            color: var(--text-secondary);
+        }
+
+        /* Diff Highlighting */
+        .diff-add {
+            background-color: var(--diff-add-bg);
+        }
+
+        .diff-add .line-content {
+            color: var(--diff-add-text);
+        }
+
+        .diff-add .line-number {
+            color: var(--diff-add-text);
+            opacity: 0.6;
+            border-right-color: rgba(16, 185, 129, 0.2);
+        }
+
+        .diff-remove {
+            background-color: var(--diff-remove-bg);
+        }
+
+        .diff-remove .line-content {
+            color: var(--diff-remove-text);
+        }
+
+        .diff-remove .line-number {
+            color: var(--diff-remove-text);
+            opacity: 0.6;
+            border-right-color: rgba(244, 63, 94, 0.2);
+        }
+
+        .diff-empty {
+            background-image: repeating-linear-gradient(45deg,
+                    transparent,
+                    transparent 4px,
+                    var(--diff-empty-pattern) 4px,
+                    var(--diff-empty-pattern) 8px);
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 5px;
+            border: 2px solid var(--bg-panel);
+            /* Creates padding effect */
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+
+        ::-webkit-scrollbar-corner {
+            background: transparent;
+        }
+    </style>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+        rel="stylesheet">
+</head>
+
+<body>
+    <div class="app-container">
+        <header>
+            <h1>JSON Diff Tool</h1>
+            <div class="toolbar">
+                <button id="btn-format" class="btn secondary">Format</button>
+                <button id="btn-sort" class="btn secondary">Sort Keys</button>
+                <button id="btn-compare" class="btn primary">Compare</button>
+                <button id="btn-reset" class="btn danger">Reset</button>
+            </div>
+        </header>
+
+        <main class="editor-container">
+            <div class="pane" id="pane-left">
+                <div class="pane-header">
+                    <span>Left Input</span>
+                    <span class="status-badge" id="status-left"></span>
+                </div>
+                <div class="input-wrapper">
+                    <textarea id="input-left" placeholder="Paste JSON here..."></textarea>
+                    <div id="output-left" class="diff-view hidden"></div>
+                    <div class="line-numbers" id="lines-left"></div>
+                </div>
+            </div>
+
+            <div class="pane" id="pane-right">
+                <div class="pane-header">
+                    <span>Right Input</span>
+                    <span class="status-badge" id="status-right"></span>
+                </div>
+                <div class="input-wrapper">
+                    <textarea id="input-right" placeholder="Paste JSON here..."></textarea>
+                    <div id="output-right" class="diff-view hidden"></div>
+                    <div class="line-numbers" id="lines-right"></div>
+                </div>
+            </div>
+        </main>
+
+        <footer>
+            <p>JSON Diff Tool • Optimized for Developers</p>
+        </footer>
+    </div>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const inputLeft = document.getElementById('input-left');
+            const inputRight = document.getElementById('input-right');
+            const outputLeft = document.getElementById('output-left');
+            const outputRight = document.getElementById('output-right');
+
+            const btnFormat = document.getElementById('btn-format');
+            const btnSort = document.getElementById('btn-sort');
+            const btnCompare = document.getElementById('btn-compare');
+            const btnReset = document.getElementById('btn-reset');
+
+            let isDiffMode = false;
+
+            // --- Core Logic ---
+
+            function safeParse(jsonStr) {
+                try {
+                    return JSON.parse(jsonStr);
+                } catch (e) {
+                    alert('Invalid JSON in input');
+                    return null;
+                }
+            }
+
+            function sortObjectKeys(obj) {
+                if (Array.isArray(obj)) {
+                    return obj.map(sortObjectKeys);
+                } else if (obj !== null && typeof obj === 'object') {
+                    return Object.keys(obj)
+                        .sort()
+                        .reduce((acc, key) => {
+                            acc[key] = sortObjectKeys(obj[key]);
+                            return acc;
+                        }, {});
+                }
+                return obj;
+            }
+
+            function formatJSON(jsonStr) {
+                const obj = safeParse(jsonStr);
+                return obj ? JSON.stringify(obj, null, 4) : jsonStr;
+            }
+
+            function sortAndFormatJSON(jsonStr) {
+                const obj = safeParse(jsonStr);
+                if (obj) {
+                    const sorted = sortObjectKeys(obj);
+                    return JSON.stringify(sorted, null, 4);
+                }
+                return jsonStr;
+            }
+
+            function updateStatus(inputEl, statusEl) {
+                const text = inputEl.value;
+                if (!text.trim()) {
+                    statusEl.textContent = '';
+                    return;
+                }
+
+                try {
+                    JSON.parse(text);
+                    const size = new TextEncoder().encode(text).length;
+                    const sizeStr = size > 1024 ? (size / 1024).toFixed(1) + ' KB' : size + ' B';
+                    statusEl.textContent = `Valid JSON • ${sizeStr}`;
+                    statusEl.style.color = 'var(--success-text)';
+                } catch (e) {
+                    statusEl.textContent = 'Invalid JSON';
+                    statusEl.style.color = 'var(--danger-text)';
+                }
+            }
+
+            function toggleMode(mode) {
+                isDiffMode = mode === 'diff';
+                const inputLeft = document.getElementById('input-left');
+                const inputRight = document.getElementById('input-right');
+                const outputLeft = document.getElementById('output-left');
+                const outputRight = document.getElementById('output-right');
+
+                if (isDiffMode) {
+                    inputLeft.classList.add('hidden');
+                    inputRight.classList.add('hidden');
+                    outputLeft.classList.remove('hidden');
+                    outputRight.classList.remove('hidden');
+                } else {
+                    inputLeft.classList.remove('hidden');
+                    inputRight.classList.remove('hidden');
+                    outputLeft.classList.add('hidden');
+                    outputRight.classList.add('hidden');
+                }
+            }
+
+            function computeDiff(leftText, rightText) {
+                const leftLines = leftText.split('\n');
+                const rightLines = rightText.split('\n');
+
+                // Helper to normalize lines for comparison (ignore trailing commas and whitespace)
+                const clean = (str) => str.trim().replace(/,$/, '');
+
+                // LCS Algorithm
+                const m = leftLines.length;
+                const n = rightLines.length;
+                const dp = Array(m + 1).fill(null).map(() => Array(n + 1).fill(0));
+
+                for (let i = 1; i <= m; i++) {
+                    for (let j = 1; j <= n; j++) {
+                        if (clean(leftLines[i - 1]) === clean(rightLines[j - 1])) {
+                            dp[i][j] = dp[i - 1][j - 1] + 1;
+                        } else {
+                            dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+                        }
+                    }
+                }
+
+                // Backtrack to generate diff
+                let i = m;
+                let j = n;
+                const left = [];
+                const right = [];
+
+                while (i > 0 || j > 0) {
+                    if (i > 0 && j > 0 && clean(leftLines[i - 1]) === clean(rightLines[j - 1])) {
+                        // Match
+                        left.unshift({ type: 'same', text: leftLines[i - 1] });
+                        right.unshift({ type: 'same', text: rightLines[j - 1] });
+                        i--;
+                        j--;
+                    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
+                        // Addition (in right)
+                        left.unshift({ type: 'empty', text: '' });
+                        right.unshift({ type: 'add', text: rightLines[j - 1] });
+                        j--;
+                    } else {
+                        // Deletion (from left)
+                        left.unshift({ type: 'remove', text: leftLines[i - 1] });
+                        right.unshift({ type: 'empty', text: '' });
+                        i--;
+                    }
+                }
+
+                return { left, right };
+            }
+
+            function renderDiffWithNumbers(diffData, container) {
+                container.innerHTML = '';
+                diffData.forEach(line => {
+                    const div = document.createElement('div');
+                    div.className = `diff-line diff-${line.type}`;
+
+                    const numSpan = document.createElement('span');
+                    numSpan.className = 'line-number';
+                    numSpan.textContent = line.num;
+
+                    const contentSpan = document.createElement('span');
+                    contentSpan.className = 'line-content';
+                    contentSpan.textContent = line.text || ' ';
+
+                    div.appendChild(numSpan);
+                    div.appendChild(contentSpan);
+                    container.appendChild(div);
+                });
+            }
+
+            inputLeft.addEventListener('input', () => updateStatus(inputLeft, document.getElementById('status-left')));
+            inputRight.addEventListener('input', () => updateStatus(inputRight, document.getElementById('status-right')));
+
+            // --- Event Handlers ---
+
+            btnFormat.addEventListener('click', () => {
+                if (isDiffMode) toggleMode('edit');
+                inputLeft.value = formatJSON(inputLeft.value);
+                inputRight.value = formatJSON(inputRight.value);
+                updateStatus(inputLeft, document.getElementById('status-left'));
+                updateStatus(inputRight, document.getElementById('status-right'));
+            });
+
+            btnSort.addEventListener('click', () => {
+                if (isDiffMode) toggleMode('edit');
+                inputLeft.value = sortAndFormatJSON(inputLeft.value);
+                inputRight.value = sortAndFormatJSON(inputRight.value);
+                updateStatus(inputLeft, document.getElementById('status-left'));
+                updateStatus(inputRight, document.getElementById('status-right'));
+            });
+
+            btnCompare.addEventListener('click', () => {
+                if (isDiffMode) {
+                    toggleMode('edit');
+                    return;
+                }
+
+                const leftVal = sortAndFormatJSON(inputLeft.value);
+                const rightVal = sortAndFormatJSON(inputRight.value);
+
+                inputLeft.value = leftVal;
+                inputRight.value = rightVal;
+
+                // Update status after auto-format
+                updateStatus(inputLeft, document.getElementById('status-left'));
+                updateStatus(inputRight, document.getElementById('status-right'));
+
+                const { left, right } = computeDiff(leftVal, rightVal);
+
+                // Fix line numbering
+                let lCount = 0;
+                const leftRender = left.map(l => {
+                    if (l.type !== 'empty') lCount++;
+                    return { ...l, num: l.type === 'empty' ? '' : lCount };
+                });
+
+                let rCount = 0;
+                const rightRender = right.map(l => {
+                    if (l.type !== 'empty') rCount++;
+                    return { ...l, num: l.type === 'empty' ? '' : rCount };
+                });
+
+                renderDiffWithNumbers(leftRender, outputLeft);
+                renderDiffWithNumbers(rightRender, outputRight);
+
+                toggleMode('diff');
+
+                // Sync scroll
+                outputLeft.onscroll = () => outputRight.scrollTop = outputLeft.scrollTop;
+                outputRight.onscroll = () => outputLeft.scrollTop = outputRight.scrollTop;
+            });
+
+            btnReset.addEventListener('click', () => {
+                inputLeft.value = '';
+                inputRight.value = '';
+                updateStatus(inputLeft, document.getElementById('status-left'));
+                updateStatus(inputRight, document.getElementById('status-right'));
+                if (isDiffMode) toggleMode('edit');
+            });
+        });
+    </script>
+</body>
+
+</html>
